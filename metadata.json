@@ -1,0 +1,6 @@
+{
+  "name": "Adey PLC",
+  "description": "Ethiopian botanical luxury cosmetic packages in ETB with bilingual English & Amharic storefront, Tikur Pay verification, and referral rewards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
