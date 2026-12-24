@@ -180,13 +180,60 @@ function isEnvAdminConfigured(): boolean {
   return Boolean(process.env['ADMIN_PASSCODE'] && process.env['ADMIN_PASSCODE'].trim().length > 0);
 }
 
+function getAllowedOrigins(): Set<string> {
+  const origins = new Set<string>([
+    'https://third-burner-64flp.firebaseapp.com',
+    'https://third-burner-64flp.web.app',
+    'https://adey1.vercel.app',
+  ]);
+
+  const addOrigin = (raw: string | undefined) => {
+    if (!raw) return;
+    try {
+      const parsed = new URL(raw.trim());
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        origins.add(parsed.origin);
+      }
+    } catch {
+      // Ignore malformed origin values
+    }
+  };
+
+  addOrigin(process.env['APP_URL']);
+  const extra = process.env['ALLOWED_ORIGINS'] || '';
+  for (const item of extra.split(',')) {
+    addOrigin(item);
+  }
+
+  if (process.env['NODE_ENV'] !== 'production') {
+    origins.add('http://localhost:3000');
+    origins.add('http://127.0.0.1:3000');
+  }
+
+  return origins;
+}
+
 export function createApp(): Express {
   const app = express();
   app.set('trust proxy', 1);
 
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+    const requestOrigin = req.headers.origin;
+    if (requestOrigin && getAllowedOrigins().has(requestOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+      res.setHeader('Access-Control-Max-Age', '86400');
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+    }
+
     next();
   });
 

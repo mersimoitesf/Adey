@@ -43,7 +43,14 @@ export function AuthPage({
       });
       onAuthSuccess(res.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      if (code === 'auth/unauthorized-domain') {
+        setError(
+          `Domain "${window.location.hostname}" is not yet authorized in Firebase Authentication. Add it under Firebase Console -> Authentication -> Settings -> Authorized domains.`
+        );
+      } else {
+        setError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      }
     } finally {
       setLoading(false);
     }
