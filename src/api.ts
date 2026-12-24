@@ -1,3 +1,5 @@
+import { auth } from './lib/firebase';
+
 export class ApiError extends Error {
   status: number;
 
@@ -20,14 +22,27 @@ export async function apiRequest<T>(
     method?: string;
     body?: unknown;
     token?: string | null;
+    requireFirebaseAuth?: boolean;
   } = {}
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
+
+  let usedAuth = false;
   if (options.token) {
     headers.Authorization = `Bearer ${options.token}`;
+    usedAuth = true;
+  } else if (options.requireFirebaseAuth) {
+    await auth.authStateReady();
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      throw new ApiError('Please sign in with Google first.', 401);
+    }
+    const idToken = await currentUser.getIdToken();
+    headers.Authorization = `Bearer ${idToken}`;
+    usedAuth = true;
   }
 
   const response = await fetch(url, {
@@ -38,7 +53,7 @@ export async function apiRequest<T>(
 
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (!response.ok) {
-    if (response.status === 401 && options.token && unauthorizedListener) {
+    if (response.status === 401 && usedAuth && unauthorizedListener) {
       unauthorizedListener(url);
     }
     throw new ApiError(String(data.error || `Request failed (${response.status})`), response.status);

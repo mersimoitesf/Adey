@@ -10,6 +10,7 @@ export interface PackageItem {
   subtitleEn: string;
   subtitleAm: string;
   priceEtb: number;
+  dailyRewardEtb: number;
   itemsEn: string[];
   itemsAm: string[];
   imageUrl: string;
@@ -19,7 +20,9 @@ export interface PackageItem {
 
 export interface UserProfile {
   id: number;
-  phone: string;
+  uid: string;
+  email: string;
+  phone: string | null;
   fullName: string;
   role: 'customer' | 'admin';
   referralCode: string;
@@ -130,8 +133,22 @@ export interface TikurPayDiagnostics {
   apiUrlHost: string | null;
 }
 
+export interface DailyAwardRecord {
+  id: number;
+  orderCode: string;
+  packageNameEn: string;
+  packageNameAm: string;
+  dailyAmountEtb: number;
+  daysCredited: number;
+  totalCreditedEtb: number;
+  nextCreditAt: string | null;
+  lastCreditedAt: string | null;
+  status: string;
+}
+
 export interface WalletOverview {
   user: UserProfile;
+  dailyAwards?: DailyAwardRecord[];
   ledger: LedgerEntry[];
   withdrawals: WithdrawalRecord[];
   invitedUsers: InvitedUserRecord[];

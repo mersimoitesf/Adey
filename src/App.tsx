@@ -2,6 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
+import { onAuthStateChanged } from 'firebase/auth';
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest, setUnauthorizedListener } from './api';
 import { AdminPage } from './components/AdminPage';
@@ -12,6 +13,7 @@ import { HomePage } from './components/HomePage';
 import { Navbar } from './components/Navbar';
 import { PackagesPage } from './components/PackagesPage';
 import { copy } from './i18n';
+import { auth, logOut } from './lib/firebase';
 import type { Language, PackageItem, PageId, UserProfile } from './types';
 
 const SESSION_DURATION_MS = 30 * 60 * 1000;
@@ -39,8 +41,6 @@ export default function App() {
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [selectedPackageId, setSelectedPackageId] = useState<number | null>(null);
 
-  // Auth tokens kept strictly in React memory (never localStorage/sessionStorage), 30-minute TTL
-  const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [userSessionNotice, setUserSessionNotice] = useState<string | null>(null);
@@ -60,6 +60,25 @@ export default function App() {
     loadPackages();
   }, [loadPackages]);
 
+  // Synchronize Firebase Auth user session cleanly with Cloud SQL profile
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        setUser(null);
+        return;
+      }
+      try {
+        const res = await apiRequest<{ user: UserProfile }>('/api/auth/me', {
+          requireFirebaseAuth: true,
+        });
+        setUser(res.user);
+      } catch {
+        // Explicit sync from AuthPage handles new referrals or profile details
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
   const navigate = useCallback((nextPage: PageId) => {
     setPage(nextPage);
     const nextPath = nextPage === 'home' ? '/' : `/${nextPage}`;
@@ -77,7 +96,7 @@ export default function App() {
   }, []);
 
   const expireUserSession = useCallback(() => {
-    setToken(null);
+    void logOut().catch(() => {});
     setUser(null);
     setUserSessionNotice(
       lang === 'am'
@@ -96,7 +115,6 @@ export default function App() {
     );
   }, [lang]);
 
-  // Automatically clear 401 expired tokens if server rejects a timed-out token
   useEffect(() => {
     setUnauthorizedListener((url) => {
       if (url.startsWith('/api/admin/')) {
@@ -108,14 +126,14 @@ export default function App() {
     return () => setUnauthorizedListener(null);
   }, [expireAdminSession, expireUserSession]);
 
-  // Client-side 30-minute session expiry timer matching server SESSION_TTL_SECONDS
+  // Client-side 30-minute session expiry timer
   useEffect(() => {
-    if (!token) return;
+    if (!user) return;
     const timer = window.setTimeout(() => {
       expireUserSession();
     }, SESSION_DURATION_MS);
     return () => window.clearTimeout(timer);
-  }, [token, expireUserSession]);
+  }, [user?.uid, expireUserSession]);
 
   useEffect(() => {
     if (!adminToken) return;
@@ -130,9 +148,8 @@ export default function App() {
     navigate('checkout');
   };
 
-  const handleAuthSuccess = (newToken: string, newUser: UserProfile) => {
+  const handleAuthSuccess = (newUser: UserProfile) => {
     setUserSessionNotice(null);
-    setToken(newToken);
     setUser(newUser);
     navigate('checkout');
   };
@@ -142,9 +159,9 @@ export default function App() {
     setAdminToken(newAdminToken);
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
     setUserSessionNotice(null);
-    setToken(null);
+    await logOut().catch(() => {});
     setUser(null);
     navigate('home');
   };
@@ -190,7 +207,6 @@ export default function App() {
             selectedPackageId={selectedPackageId}
             onSelectPackageId={setSelectedPackageId}
             user={user}
-            token={token}
             onUserUpdated={setUser}
             navigate={navigate}
           />
@@ -200,7 +216,6 @@ export default function App() {
           <DashboardPage
             lang={lang}
             user={user}
-            token={token}
             onUserUpdated={setUser}
             onSignOut={handleSignOut}
             navigate={navigate}

@@ -15,10 +15,16 @@ import { apiRequest } from '../api';
 import { copy } from '../i18n';
 import type { Language, OrderRecord, PageId, UserProfile, WalletOverview } from '../types';
 
+function formatServerDate(value: string, mode: 'date' | 'datetime' = 'date'): string {
+  const normalized = value.includes('T') || value.endsWith('Z') ? value : `${value}Z`;
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return mode === 'datetime' ? parsed.toLocaleString() : parsed.toLocaleDateString();
+}
+
 interface DashboardPageProps {
   lang: Language;
   user: UserProfile | null;
-  token: string | null;
   onUserUpdated: (user: UserProfile) => void;
   onSignOut: () => void;
   navigate: (page: PageId) => void;
@@ -27,7 +33,6 @@ interface DashboardPageProps {
 export function DashboardPage({
   lang,
   user,
-  token,
   onUserUpdated,
   onSignOut,
   navigate,
@@ -49,12 +54,12 @@ export function DashboardPage({
   const [submittingWithdraw, setSubmittingWithdraw] = useState(false);
 
   const loadData = useCallback(async () => {
-    if (!token) return;
+    if (!user) return;
     setLoading(true);
     try {
       const [walletRes, ordersRes] = await Promise.all([
-        apiRequest<WalletOverview>('/api/wallet/overview', { token }),
-        apiRequest<{ orders: OrderRecord[] }>('/api/orders/my', { token }),
+        apiRequest<WalletOverview>('/api/wallet/overview', { requireFirebaseAuth: true }),
+        apiRequest<{ orders: OrderRecord[] }>('/api/orders/my', { requireFirebaseAuth: true }),
       ]);
       setOverview(walletRes);
       setOrders(ordersRes.orders);
@@ -64,15 +69,15 @@ export function DashboardPage({
     } finally {
       setLoading(false);
     }
-  }, [token, onUserUpdated]);
+  }, [user?.uid, onUserUpdated]);
 
   const refreshOrderStatus = async (orderCode: string) => {
-    if (!token) return;
+    if (!user) return;
     setRefreshingOrderCode(orderCode);
     try {
       const res = await apiRequest<{ order: OrderRecord }>(
         `/api/orders/${encodeURIComponent(orderCode)}/status?recheck=1`,
-        { token }
+        { requireFirebaseAuth: true }
       );
       setOrders((prev) => prev.map((o) => (o.orderCode === orderCode ? res.order : o)));
       if (res.order.status === 'verified') {
@@ -86,12 +91,12 @@ export function DashboardPage({
   };
 
   useEffect(() => {
-    if (token) {
+    if (user?.uid) {
       loadData();
     }
-  }, [token, loadData]);
+  }, [user?.uid, loadData]);
 
-  if (!user || !token) {
+  if (!user) {
     return (
       <section className="max-w-lg mx-auto px-4 sm:px-6 py-16 text-center space-y-5">
         <div className="bg-white border border-stone-200 rounded-xl p-8 space-y-4">
@@ -131,7 +136,7 @@ export function DashboardPage({
     try {
       await apiRequest('/api/withdrawals', {
         method: 'POST',
-        token,
+        requireFirebaseAuth: true,
         body: {
           amountEtb: Number(amountEtb),
           payoutMethod: 'telebirr',
@@ -159,7 +164,7 @@ export function DashboardPage({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-stone-200 pb-6">
         <div className="space-y-1">
           <p className="text-xs text-stone-500 font-mono">
-            {activeUser.fullName} · {activeUser.phone}
+            {activeUser.fullName} · {activeUser.phone || activeUser.email}
           </p>
           <h1 className="font-display text-4xl font-semibold text-[#161A17]">{t.dashboard.title}</h1>
           <p className="text-sm text-stone-600">{t.dashboard.subtitle}</p>
@@ -285,7 +290,7 @@ export function DashboardPage({
                         </>
                       )}
                       <span>·</span>
-                      <span>{new Date(order.createdAt + 'Z').toLocaleDateString()}</span>
+                      <span>{formatServerDate(order.createdAt, 'date')}</span>
                     </div>
                     <p className="font-medium text-base text-[#161A17]">{order.packageName}</p>
                     <p className="text-xs font-mono text-stone-500 truncate">{order.transactionLink}</p>
@@ -423,8 +428,48 @@ export function DashboardPage({
             </form>
           </div>
 
-          {/* Ledger & Withdrawal History */}
+          {/* Daily Awards, Ledger & Withdrawal History */}
           <div className="lg:col-span-7 space-y-6">
+            <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-stone-200">
+                <h2 className="text-base font-semibold text-[#161A17]">{t.dashboard.dailyAwardsTitle}</h2>
+              </div>
+              {(overview?.dailyAwards || []).length === 0 ? (
+                <p className="p-6 text-sm text-stone-500">{t.dashboard.dailyAwardsEmpty}</p>
+              ) : (
+                <div className="divide-y divide-stone-100">
+                  {overview!.dailyAwards!.map((award) => (
+                    <div key={award.id} className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-1 min-w-0">
+                        <p className="text-sm font-medium text-[#161A17]">
+                          {lang === 'am' ? award.packageNameAm : award.packageNameEn} ·{' '}
+                          <span className="font-mono text-xs text-stone-500">{award.orderCode}</span>
+                        </p>
+                        <p className="text-xs text-stone-500">
+                          {t.dashboard.dailyAwardsDaysLabel}: <span className="font-mono text-[#161A17]">{award.daysCredited}</span> ·{' '}
+                          {t.dashboard.dailyAwardsTotalLabel}:{' '}
+                          <span className="font-mono text-[#161A17]">
+                            {award.totalCreditedEtb.toLocaleString()} {t.packages.etb}
+                          </span>
+                        </p>
+                        {award.nextCreditAt && (
+                          <p className="text-xs text-stone-500">
+                            {t.dashboard.dailyAwardsNextLabel}: {formatServerDate(award.nextCreditAt, 'datetime')}
+                          </p>
+                        )}
+                      </div>
+                      <div className="text-left sm:text-right shrink-0">
+                        <p className="font-mono tabular-nums text-sm font-semibold text-[#9A6914]">
+                          +{award.dailyAmountEtb.toLocaleString()} {t.packages.etb} {t.packages.perDay}
+                        </p>
+                        <p className="text-xs capitalize text-stone-500">{award.status}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
               <div className="px-6 py-4 border-b border-stone-200">
                 <h2 className="text-base font-semibold text-[#161A17]">{t.dashboard.ledgerTitle}</h2>
@@ -435,7 +480,7 @@ export function DashboardPage({
                     <div className="min-w-0">
                       <p className="text-sm text-[#161A17] truncate">{entry.description}</p>
                       <p className="text-xs text-stone-500">
-                        {entry.entryType} · {new Date(entry.createdAt + 'Z').toLocaleString()}
+                        {entry.entryType} · {formatServerDate(entry.createdAt, 'datetime')}
                       </p>
                     </div>
                     <div className="text-right shrink-0">
@@ -472,7 +517,7 @@ export function DashboardPage({
                           Telebirr · {w.accountNumber}
                         </p>
                         <p className="text-xs text-stone-500">
-                          {w.accountName} · {new Date(w.createdAt + 'Z').toLocaleDateString()}
+                          {w.accountName} · {formatServerDate(w.createdAt, 'date')}
                         </p>
                         {w.status === 'pending' && (
                           <p className="text-xs text-stone-600 mt-0.5">
@@ -539,7 +584,7 @@ export function DashboardPage({
                   <div>
                     <p className="text-sm font-medium text-[#161A17]">{inv.fullName}</p>
                     <p className="text-xs text-stone-500">
-                      Joined {new Date(inv.createdAt + 'Z').toLocaleDateString()}
+                      Joined {formatServerDate(inv.createdAt, 'date')}
                     </p>
                   </div>
                   <span
@@ -554,7 +599,7 @@ export function DashboardPage({
                     {inv.rewardStatus === 'credited'
                       ? `+${inv.rewardAmountEtb} ETB Credited`
                       : inv.rewardStatus === 'pending_24h' && inv.eligibleAt
-                        ? `+${inv.rewardAmountEtb} ETB unlocks ${new Date(inv.eligibleAt + 'Z').toLocaleString()}`
+                        ? `+${inv.rewardAmountEtb} ETB unlocks ${formatServerDate(inv.eligibleAt, 'datetime')}`
                         : inv.rewardStatus === 'awaiting_inviter_purchase'
                           ? 'Buy a package to start 24h +40 ETB release'
                           : 'Awaiting friend’s package purchase'}

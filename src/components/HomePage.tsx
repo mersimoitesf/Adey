@@ -104,6 +104,12 @@ export function HomePage({ lang, packages, user, onSelectPackage, navigate }: Ho
                     <div>
                       <h3 className="font-display text-2xl font-semibold text-[#161A17]">{name}</h3>
                       <p className="text-sm text-stone-600 mt-1">{subtitle}</p>
+                      <div className="mt-3 flex items-center justify-between px-3 py-2 rounded-lg bg-[#9A6914]/5 border border-[#9A6914]/20 text-xs">
+                        <span className="text-stone-600 font-medium">{t.packages.dailyAwardLabel}</span>
+                        <span className="font-mono tabular-nums font-semibold text-[#9A6914]">
+                          +{pkg.dailyRewardEtb.toLocaleString()} {t.packages.etb} {t.packages.perDay}
+                        </span>
+                      </div>
                     </div>
 
                     <ul className="space-y-2 pt-2 border-t border-stone-100">

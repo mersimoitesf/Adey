@@ -39,6 +39,7 @@ export function AdminPage({
         subtitleEn: string;
         subtitleAm: string;
         priceEtb: string;
+        dailyRewardEtb: string;
         itemsEnText: string;
         itemsAmText: string;
         isActive: boolean;
@@ -82,6 +83,7 @@ export function AdminPage({
           subtitleEn: p.subtitleEn,
           subtitleAm: p.subtitleAm,
           priceEtb: String(p.priceEtb),
+          dailyRewardEtb: String(p.dailyRewardEtb ?? 0),
           itemsEnText: p.itemsEn.join('\n'),
           itemsAmText: p.itemsAm.join('\n'),
           isActive: p.isActive,
@@ -185,6 +187,7 @@ export function AdminPage({
           subtitleEn: draft.subtitleEn,
           subtitleAm: draft.subtitleAm,
           priceEtb: Number(draft.priceEtb),
+          dailyRewardEtb: Number(draft.dailyRewardEtb),
           itemsEn: draft.itemsEnText
             .split('\n')
             .map((s) => s.trim())
@@ -521,7 +524,7 @@ export function AdminPage({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <div className="space-y-1">
                     <label className="text-xs font-medium text-stone-600">Name (English)</label>
                     <input
@@ -560,6 +563,21 @@ export function AdminPage({
                         setEditingPkgs((prev) => ({
                           ...prev,
                           [pkg.id]: { ...draft, priceEtb: e.target.value },
+                        }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-stone-300 font-mono text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-stone-600">Daily Award (ETB / day)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={draft.dailyRewardEtb}
+                      onChange={(e) =>
+                        setEditingPkgs((prev) => ({
+                          ...prev,
+                          [pkg.id]: { ...draft, dailyRewardEtb: e.target.value },
                         }))
                       }
                       className="w-full px-3 py-2 rounded-lg border border-stone-300 font-mono text-sm"

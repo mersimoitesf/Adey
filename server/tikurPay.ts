@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { CompanyAccounts } from './db.ts';
+import type { CompanyAccounts } from '../src/db/store.ts';
 
 const DEFAULT_TIKUR_PAY_VERIFY_URL = 'https://tikurpays.et/api/verify';
 

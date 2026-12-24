@@ -27,7 +27,6 @@ interface CheckoutPageProps {
   selectedPackageId: number | null;
   onSelectPackageId: (id: number) => void;
   user: UserProfile | null;
-  token: string | null;
   onUserUpdated: (user: UserProfile) => void;
   navigate: (page: PageId) => void;
 }
@@ -38,7 +37,6 @@ export function CheckoutPage({
   selectedPackageId,
   onSelectPackageId,
   user,
-  token,
   onUserUpdated,
   navigate,
 }: CheckoutPageProps) {
@@ -69,17 +67,19 @@ export function CheckoutPage({
 
   const refreshSubmittedOrderStatus = useCallback(
     async (recheck = false) => {
-      if (!submittedOrder || !token) return;
+      if (!submittedOrder || !user) return;
       setCheckingStatus(true);
       try {
         const suffix = recheck ? '?recheck=1' : '';
         const res = await apiRequest<{ order: OrderRecord }>(
           `/api/orders/${encodeURIComponent(submittedOrder.orderCode)}/status${suffix}`,
-          { token }
+          { requireFirebaseAuth: true }
         );
         setSubmittedOrder(res.order);
         if (res.order.status === 'verified') {
-          const me = await apiRequest<{ user: UserProfile }>('/api/auth/me', { token });
+          const me = await apiRequest<{ user: UserProfile }>('/api/auth/me', {
+            requireFirebaseAuth: true,
+          });
           onUserUpdated(me.user);
         }
       } catch {
@@ -88,12 +88,12 @@ export function CheckoutPage({
         setCheckingStatus(false);
       }
     },
-    [submittedOrder, token, onUserUpdated]
+    [submittedOrder, user, onUserUpdated]
   );
 
   // Poll Tikur Pay settlement status while an order is waiting on review / webhook
   useEffect(() => {
-    if (!submittedOrder || submittedOrder.status !== 'pending_review' || !token) return;
+    if (!submittedOrder || submittedOrder.status !== 'pending_review' || !user) return;
     let pollCount = 0;
     const interval = setInterval(() => {
       pollCount += 1;
@@ -104,7 +104,7 @@ export function CheckoutPage({
       refreshSubmittedOrderStatus(false);
     }, 6000);
     return () => clearInterval(interval);
-  }, [submittedOrder, token, refreshSubmittedOrderStatus]);
+  }, [submittedOrder, user, refreshSubmittedOrderStatus]);
 
   const activePackage =
     packages.find((p) => p.id === selectedPackageId) || packages[0] || null;
@@ -121,7 +121,7 @@ export function CheckoutPage({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!activePackage || !token) return;
+    if (!activePackage || !user) return;
     setError(null);
     setSubmitting(true);
     try {
@@ -130,7 +130,7 @@ export function CheckoutPage({
         user: UserProfile;
       }>('/api/orders/checkout', {
         method: 'POST',
-        token,
+        requireFirebaseAuth: true,
         body: {
           packageId: activePackage.id,
           paymentMethod: 'telebirr',
@@ -189,7 +189,10 @@ export function CheckoutPage({
                       <p className="font-medium text-sm text-[#161A17]">{name}</p>
                       <p className="text-xs text-stone-500">
                         {(lang === 'am' ? pkg.itemsAm : pkg.itemsEn).length}{' '}
-                        {lang === 'am' ? 'ምርቶች' : 'cosmetic items'}
+                        {lang === 'am' ? 'ምርቶች' : 'cosmetic items'} ·{' '}
+                        <span className="text-[#9A6914] font-medium font-mono">
+                          +{pkg.dailyRewardEtb.toLocaleString()} {t.packages.etb} {t.packages.perDay}
+                        </span>
                       </p>
                     </div>
                     <span className="font-mono tabular-nums text-sm font-semibold text-[#9A6914] shrink-0">

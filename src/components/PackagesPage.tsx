@@ -49,9 +49,13 @@ export function PackagesPage({ lang, packages, onSelectPackage }: PackagesPagePr
                       <h2 className="font-display text-3xl font-semibold text-[#161A17] mt-0.5">{name}</h2>
                       <p className="text-sm text-stone-600 mt-1">{subtitle}</p>
                     </div>
-                    <div className="text-right">
-                      <span className="font-mono tabular-nums text-2xl font-semibold text-[#9A6914]">
+                    <div className="text-right space-y-0.5">
+                      <span className="block font-mono tabular-nums text-2xl font-semibold text-[#9A6914]">
                         {pkg.priceEtb.toLocaleString()} {t.packages.etb}
+                      </span>
+                      <span className="block font-mono tabular-nums text-xs font-medium text-stone-600">
+                        {t.packages.dailyAwardLabel}: +{pkg.dailyRewardEtb.toLocaleString()} {t.packages.etb}{' '}
+                        {t.packages.perDay}
                       </span>
                     </div>
                   </div>
